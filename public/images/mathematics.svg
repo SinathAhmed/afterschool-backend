@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240">
+  <rect width="400" height="240" fill="black"/>
+  <text x="200" y="115" fill="white" font-family="Arial" font-size="48" text-anchor="middle">2 + 2 = 4</text>
+  <text x="200" y="175" fill="white" font-family="Arial" font-size="24" text-anchor="middle">Mathematics</text>
+</svg>

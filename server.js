@@ -37,13 +37,74 @@ app.get("/", (req, res) => {
     });
 });
 
-// GET all lessons
+ 
+
 app.get("/lessons", async (req, res) => {
     try {
-        const lessons = await db
+        const search = String(req.query.search || "")
+            .trim()
+            .toLowerCase();
+
+        const filter = {};
+        let cart = [];
+
+        if (req.query.teacherId) {
+            const teacherId = Number(req.query.teacherId);
+
+            if (!Number.isInteger(teacherId) || teacherId < 1) {
+                return res.status(400).json({
+                    message: "Invalid teacher ID"
+                });
+            }
+
+            filter.teacherId = teacherId;
+        }
+
+        if (req.query.cart) {
+            try {
+                cart = JSON.parse(req.query.cart);
+
+                if (!Array.isArray(cart) || !cart.every(item =>
+                    item &&
+                    Number.isInteger(item.lessonId) &&
+                    Number.isInteger(item.quantity) &&
+                    item.quantity > 0
+                )) {
+                    throw new Error("Invalid cart");
+                }
+            } catch {
+                return res.status(400).json({
+                    message: "Invalid cart information"
+                });
+            }
+        }
+
+        let lessons = await db
             .collection("lesson")
-            .find({})
+            .find(filter)
             .toArray();
+
+        if (search) {
+            lessons = lessons.filter(lesson => {
+                const item = cart.find(
+                    item => item.lessonId === lesson.id
+                );
+
+                const space = Math.max(
+                    0,
+                    lesson.space - (item ? item.quantity : 0)
+                );
+
+                return [
+                    lesson.topic,
+                    lesson.location,
+                    lesson.price,
+                    space
+                ].some(value =>
+                    String(value).toLowerCase().includes(search)
+                );
+            });
+        }
 
         res.json(lessons);
 
@@ -55,6 +116,7 @@ app.get("/lessons", async (req, res) => {
         });
     }
 });
+
 
 // POST a new order
 app.post("/orders", async (req, res) => {

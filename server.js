@@ -10,13 +10,13 @@ const PORT = process.env.PORT || 3000;
 
 let db;
 
-// Logger middleware
+
 app.use((req, res, next) => {
     console.log(`${req.method} ${req.originalUrl}`);
     next();
 });
 
-// Middleware
+
 app.use(cors());
 app.use(express.json());
 
@@ -30,7 +30,7 @@ app.use("/images", (req, res) => {
     });
 });
 
-// Home route
+
 app.get("/", (req, res) => {
     res.json({
         message: "AfterSchool Hub API is running!"
@@ -185,7 +185,7 @@ app.post("/orders", async (req, res) => {
     }
 });
 
-// PUT update a lesson
+
 app.put("/lessons/:id", async (req, res) => {
     try {
         const lessonId = Number(req.params.id);
@@ -255,7 +255,67 @@ app.put("/lessons/:id", async (req, res) => {
     }
 });
 
-// Connect to MongoDB and start server
+
+app.get("/enrolment/:lessonid", async (req, res) => {
+    try {
+        const lessonId = Number(req.params.lessonid);
+
+        if (!Number.isInteger(lessonId) || lessonId < 1) {
+            return res.status(400).json({
+                message: "Invalid lesson ID"
+            });
+        }
+
+        const lesson = await db
+            .collection("lesson")
+            .findOne({ id: lessonId });
+
+        if (!lesson) {
+            return res.status(404).json({
+                message: "Lesson not found"
+            });
+        }
+
+        const result = await db
+            .collection("order")
+            .aggregate([
+                {
+                    $unwind: "$lessons"
+                },
+                {
+                    $match: {
+                        "lessons.lessonId": lessonId
+                    }
+                },
+                {
+                    $group: {
+                        _id: null,
+                        enrolment: {
+                            $sum: "$lessons.quantity"
+                        }
+                    }
+                }
+            ])
+            .toArray();
+
+        res.json({
+            lessonId,
+            topic: lesson.topic,
+            enrolment: result.length > 0
+                ? result[0].enrolment
+                : 0
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            message: "Failed to retrieve enrolment"
+        });
+    }
+});
+
+
 async function startServer() {
     try {
         db = await connectDB();

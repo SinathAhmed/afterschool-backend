@@ -6,6 +6,7 @@ require("dotenv").config();
 const { connectDB } = require("./config/db");
 
 const app = express();
+app.disable("x-powered-by");
 const PORT = process.env.PORT || 3000;
 
 let db;
@@ -17,7 +18,20 @@ app.use((req, res, next) => {
 });
 
 
-app.use(cors());
+const allowedOrigins = (
+    process.env.CORS_ORIGINS ||
+    "http://localhost:5173,http://127.0.0.1:5173"
+)
+    .split(",")
+    .map(origin => origin.trim())
+    .filter(Boolean);
+
+app.use(cors({
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "PUT"],
+    allowedHeaders: ["Content-Type"]
+}));
+
 app.use(express.json());
 
 app.use("/images", express.static(
@@ -456,7 +470,7 @@ async function startServer() {
     try {
         db = await connectDB();
 
-        app.listen(PORT, () => {
+        app.listen(PORT, "0.0.0.0", () => {
             console.log(`Server running on port ${PORT}`);
         });
 

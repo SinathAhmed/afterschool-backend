@@ -118,7 +118,25 @@ app.get("/lessons", async (req, res) => {
 });
 
 
-// POST a new order
+app.get("/teachers", async (req, res) => {
+    try {
+        const teachers = await db
+            .collection("teacher")
+            .find({})
+            .sort({ firstName: 1 })
+            .toArray();
+
+        res.json(teachers);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            message: "Failed to retrieve teachers"
+        });
+    }
+});
+
 app.post("/orders", async (req, res) => {
     try {
         const { name, phone, lessons, total } = req.body;

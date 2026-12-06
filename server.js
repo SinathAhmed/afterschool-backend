@@ -137,9 +137,10 @@ app.get("/teachers", async (req, res) => {
     }
 });
 
+
 app.post("/orders", async (req, res) => {
     try {
-        const { name, phone, lessons, total } = req.body;
+        const { name, phone, lessons, total } = req.body || {};
 
         if (
             typeof name !== "string" ||
@@ -149,21 +150,71 @@ app.post("/orders", async (req, res) => {
             !Array.isArray(lessons) ||
             lessons.length === 0 ||
             !lessons.every(item =>
-                Number.isInteger(item.lessonId) &&
-                Number.isInteger(item.quantity) &&
+                item &&
+                Number.isSafeInteger(item.lessonId) &&
+                item.lessonId > 0 &&
+                Number.isSafeInteger(item.quantity) &&
                 item.quantity > 0
-            )
+            ) ||
+            typeof total !== "number" ||
+            !Number.isFinite(total) ||
+            total < 0
         ) {
             return res.status(400).json({
                 message: "Invalid order information"
             });
         }
 
+        const lessonIds = lessons.map(item => item.lessonId);
+
+        if (new Set(lessonIds).size !== lessonIds.length) {
+            return res.status(400).json({
+                message: "Duplicate lesson IDs are not allowed"
+            });
+        }
+
+        const storedLessons = await db
+            .collection("lesson")
+            .find({ id: { $in: lessonIds } })
+            .toArray();
+
+        let expectedTotal = 0;
+
+        for (const item of lessons) {
+            const lesson = storedLessons.find(
+                lesson => lesson.id === item.lessonId
+            );
+
+            if (!lesson) {
+                return res.status(404).json({
+                    message: "Lesson not found"
+                });
+            }
+
+            if (lesson.space < item.quantity) {
+                return res.status(409).json({
+                    message: "Not enough spaces for " + lesson.topic
+                });
+            }
+
+            expectedTotal += lesson.price * item.quantity;
+        }
+
+        if (!Number.isFinite(expectedTotal) ||
+            Math.abs(total - expectedTotal) > 0.000001) {
+            return res.status(400).json({
+                message: "Invalid order total"
+            });
+        }
+
         const order = {
             name,
             phone,
-            lessons,
-            total,
+            lessons: lessons.map(item => ({
+                lessonId: item.lessonId,
+                quantity: item.quantity
+            })),
+            total: expectedTotal,
             createdAt: new Date()
         };
 
@@ -184,6 +235,7 @@ app.post("/orders", async (req, res) => {
         });
     }
 });
+
 
 
 app.put("/lessons/:id", async (req, res) => {

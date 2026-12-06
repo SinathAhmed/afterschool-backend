@@ -238,13 +238,22 @@ app.post("/orders", async (req, res) => {
 
 
 
+
 app.put("/lessons/:id", async (req, res) => {
     try {
         const lessonId = Number(req.params.id);
 
-        if (!Number.isInteger(lessonId)) {
+        if (!Number.isSafeInteger(lessonId) || lessonId < 1) {
             return res.status(400).json({
                 message: "Invalid lesson ID"
+            });
+        }
+
+        const body = req.body;
+
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return res.status(400).json({
+                message: "Invalid update information"
             });
         }
 
@@ -257,28 +266,102 @@ app.put("/lessons/:id", async (req, res) => {
             "teacherId"
         ];
 
-        const updates = {};
+        const fields = Object.keys(body);
 
-        for (const field of allowedFields) {
-            if (req.body[field] !== undefined) {
-                updates[field] = req.body[field];
-            }
-        }
-
-        if (Object.keys(updates).length === 0) {
+        if (fields.length === 0) {
             return res.status(400).json({
                 message: "No valid fields to update"
             });
         }
 
+        if (fields.some(field => !allowedFields.includes(field))) {
+            return res.status(400).json({
+                message: "Invalid update field"
+            });
+        }
+
+        const updates = {};
+
+        for (const field of fields) {
+            updates[field] = body[field];
+        }
+
+        for (const field of ["topic", "location"]) {
+            if (
+                fields.includes(field) &&
+                (
+                    typeof updates[field] !== "string" ||
+                    updates[field].trim().length === 0 ||
+                    updates[field].trim().length > 100
+                )
+            ) {
+                return res.status(400).json({
+                    message: "Invalid lesson " + field
+                });
+            }
+
+            if (fields.includes(field)) {
+                updates[field] = updates[field].trim();
+            }
+        }
+
         if (
-            updates.space !== undefined &&
-            (!Number.isInteger(updates.space) ||
-            updates.space < 0)
+            fields.includes("price") &&
+            (
+                typeof updates.price !== "number" ||
+                !Number.isFinite(updates.price) ||
+                updates.price < 0
+            )
+        ) {
+            return res.status(400).json({
+                message: "Invalid lesson price"
+            });
+        }
+
+        if (
+            fields.includes("space") &&
+            (
+                !Number.isSafeInteger(updates.space) ||
+                updates.space < 0
+            )
         ) {
             return res.status(400).json({
                 message: "Invalid lesson space"
             });
+        }
+
+        if (
+            fields.includes("icon") &&
+            (
+                typeof updates.icon !== "string" ||
+                !/^fa-[a-z0-9-]+$/.test(updates.icon) ||
+                updates.icon.length > 100
+            )
+        ) {
+            return res.status(400).json({
+                message: "Invalid lesson icon"
+            });
+        }
+
+        if (fields.includes("teacherId")) {
+            if (
+                !Number.isSafeInteger(updates.teacherId) ||
+                updates.teacherId < 1
+            ) {
+                return res.status(400).json({
+                    message: "Invalid teacher ID"
+                });
+            }
+
+            const teacher = await db
+                .collection("teacher")
+                .findOne({ id: updates.teacherId });
+
+            if (!teacher) {
+                return res.status(404).json({
+                    message: "Teacher not found"
+                });
+            }
         }
 
         const result = await db
@@ -306,6 +389,7 @@ app.put("/lessons/:id", async (req, res) => {
         });
     }
 });
+
 
 
 app.get("/enrolment/:lessonid", async (req, res) => {
